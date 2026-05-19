@@ -42,6 +42,7 @@ export default function TransactionForm({ open, onClose, onAdded }: Props) {
     try {
       await api.addTransaction({
         userId: user.id,
+        userName: user.name || user.username,
         type,
         amount: numAmount,
         note,

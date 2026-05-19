@@ -291,9 +291,9 @@ export default function TransactionList({
                       {tx.note}
                     </span>
                   </div>
-                  {usersMap && usersMap[tx.userId] && (
+                  {(tx.userName || usersMap?.[tx.userId]) && (
                     <p className={`text-xs text-(--text-muted) opacity-70 mt-0.5 ${expandedId === tx.id ? "whitespace-normal wrap-break-word" : "truncate"}`}>
-                      {usersMap[tx.userId]}
+                      {tx.userName || usersMap?.[tx.userId]}
                     </p>
                   )}
                 </div>

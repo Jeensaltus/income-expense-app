@@ -9,6 +9,7 @@ export interface User {
 export interface Transaction {
   id: string;
   userId: string;
+  userName?: string;
   type: "income" | "expense";
   amount: number;
   note: string;

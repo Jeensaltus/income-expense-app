@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { api } from "../api";
 import type { User } from "../types";
 import { useNotification } from "../contexts/NotificationContext";
+import { useAuth } from "../contexts/AuthContext";
 import ThemeToggle from "../components/ThemeToggle";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { decrypt } from "../utils/crypto";
@@ -11,6 +12,7 @@ interface AdminPageProps {
 }
 
 export default function AdminPage({ onLogout }: AdminPageProps) {
+  const { user: currentUser, logout } = useAuth();
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const { addNotification } = useNotification();
@@ -76,6 +78,9 @@ export default function AdminPage({ onLogout }: AdminPageProps) {
     if (!deleteTarget) return;
     try {
       await api.deleteUser(deleteTarget.id);
+      if (currentUser?.id === deleteTarget.id) {
+        logout();
+      }
       addNotification("success", "ลบบัญชีผู้ใช้สำเร็จ");
       fetchUsers();
     } catch {

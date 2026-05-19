@@ -33,6 +33,11 @@ export default function DashboardPage() {
       ]);
       const map: Record<string, string> = {};
       usersData.forEach(u => { map[u.id] = u.name || u.username; });
+      if (!usersData.some((u) => u.id === user.id)) {
+        logout();
+        addNotification("warning", "บัญชีนี้ถูกลบออกจากระบบแล้ว กรุณาเข้าสู่ระบบใหม่");
+        return;
+      }
       setUsersMap(map);
       setTransactions(txData);
     } catch {
@@ -40,7 +45,20 @@ export default function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [user, addNotification]);
+  }, [user, logout, addNotification]);
+
+  const validateCurrentUser = useCallback(async () => {
+    if (!user) return;
+    try {
+      const usersData = await api.getUsers();
+      if (!usersData.some((u) => u.id === user.id)) {
+        logout();
+        addNotification("warning", "บัญชีนี้ถูกลบออกจากระบบแล้ว กรุณาเข้าสู่ระบบใหม่");
+      }
+    } catch {
+      // Keep the current session if validation cannot reach the API.
+    }
+  }, [user, logout, addNotification]);
 
   useEffect(() => {
     const load = async () => {
@@ -48,6 +66,11 @@ export default function DashboardPage() {
     };
     load();
   }, [fetchTransactions]);
+
+  useEffect(() => {
+    const intervalId = window.setInterval(validateCurrentUser, 5000);
+    return () => window.clearInterval(intervalId);
+  }, [validateCurrentUser]);
 
   const handleDelete = (id: string) => {
     setDeleteId(id);
