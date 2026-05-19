@@ -7,7 +7,7 @@ import {
   setCors,
   type ApiRequest,
   type ApiResponse,
-} from "../_githubDb";
+} from "../githubDb";
 
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (handleOptions(req, res)) return;
