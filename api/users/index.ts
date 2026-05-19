@@ -10,7 +10,7 @@ import {
   type ApiRequest,
   type ApiResponse,
   type JsonObject,
-} from "../githubDb";
+} from "../githubDb.js";
 
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (handleOptions(req, res)) return;
