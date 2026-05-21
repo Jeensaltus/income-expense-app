@@ -14,6 +14,8 @@ interface Props {
   dateTo: string;
   onDateFromChange: (v: string) => void;
   onDateToChange: (v: string) => void;
+  onResetClick?: () => void;
+  resetDisabled?: boolean;
 }
 
 export default function TransactionList({
@@ -26,6 +28,8 @@ export default function TransactionList({
   dateTo,
   onDateFromChange,
   onDateToChange,
+  onResetClick,
+  resetDisabled = false,
 }: Props) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -96,18 +100,34 @@ export default function TransactionList({
   const allLoaded = visibleCount >= transactions.length;
 
   const filterButtons = (
-    <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+    <div className="flex items-center gap-2 overflow-x-auto py-1 pr-0.5 no-scrollbar">
       {(["all", "income", "expense"] as const).map((f) => (
-        <button key={f} onClick={() => onFilterChange(f)}
-          className={`px-4 py-2 rounded-xl text-sm font-medium transition-all whitespace-nowrap ${filter === f
-            ? f === "income" ? "bg-emerald-500/20 text-emerald-400 ring-1 ring-emerald-500/30"
-              : f === "expense" ? "bg-rose-500/20 text-rose-400 ring-1 ring-rose-500/30"
+        <button
+          key={f}
+          type="button"
+          onClick={() => onFilterChange(f)}
+          className={`shrink-0 px-4 py-2 rounded-xl text-sm font-medium transition-all whitespace-nowrap ${filter === f
+            ? f === "income"
+              ? "bg-emerald-500/20 text-emerald-400 ring-1 ring-emerald-500/30"
+              : f === "expense"
+                ? "bg-rose-500/20 text-rose-400 ring-1 ring-rose-500/30"
                 : "bg-violet-500/20 text-violet-400 ring-1 ring-violet-500/30"
             : "bg-white/5 text-(--text-muted) hover:bg-white/10"
-            }`}>
+            }`}
+        >
           {f === "all" ? "ทั้งหมด" : f === "income" ? "📈 รายรับ" : "📉 รายจ่าย"}
         </button>
       ))}
+      {onResetClick && (
+        <button
+          type="button"
+          onClick={onResetClick}
+          disabled={resetDisabled}
+          className="shrink-0 translate-y-0.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-all whitespace-nowrap bg-red-500/15 text-red-400 border border-red-500/35 hover:bg-red-500/25 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-red-500/15"
+        >
+          รีเซ็ต
+        </button>
+      )}
     </div>
   );
 

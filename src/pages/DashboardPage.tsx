@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { useNotification } from "../contexts/NotificationContext";
 import { api } from "../api";
@@ -9,6 +9,35 @@ import TransactionForm from "../components/TransactionForm";
 import ThemeToggle from "../components/ThemeToggle";
 import ConfirmDialog from "../components/ConfirmDialog";
 import ExportReportModal from "../components/ExportReportModal";
+
+function isTransaction(value: unknown): value is Transaction {
+  if (!value || typeof value !== "object") return false;
+
+  const tx = value as Partial<Transaction>;
+  return (
+    typeof tx.id === "string" &&
+    typeof tx.userId === "string" &&
+    (tx.type === "income" || tx.type === "expense") &&
+    typeof tx.amount === "number" &&
+    Number.isFinite(tx.amount) &&
+    typeof tx.note === "string" &&
+    typeof tx.date === "string" &&
+    typeof tx.createdAt === "string"
+  );
+}
+
+function readImportedTransactions(value: unknown): Transaction[] | null {
+  const transactions =
+    value && typeof value === "object" && "transactions" in value
+      ? (value as { transactions?: unknown }).transactions
+      : value;
+
+  if (!Array.isArray(transactions) || !transactions.every(isTransaction)) {
+    return null;
+  }
+
+  return transactions;
+}
 
 export default function DashboardPage() {
   const { user, logout } = useAuth();
@@ -23,6 +52,11 @@ export default function DashboardPage() {
   const [dateFrom, setDateFrom] = useState<string>("");
   const [dateTo, setDateTo] = useState<string>("");
   const [usersMap, setUsersMap] = useState<Record<string, string>>({});
+  const [pendingImport, setPendingImport] = useState<Transaction[] | null>(null);
+  const [isImporting, setIsImporting] = useState(false);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   const fetchTransactions = useCallback(async () => {
     if (!user) return;
@@ -89,6 +123,76 @@ export default function DashboardPage() {
     }
   };
 
+  const handleDownloadTransactions = () => {
+    const today = new Date().toISOString().split("T")[0];
+    const payload = JSON.stringify({ transactions }, null, 2);
+    const blob = new Blob([`${payload}\n`], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `transactions-backup-${today}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    addNotification("success", "ดาวน์โหลดรายการสำเร็จ");
+  };
+
+  const handleUploadFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    if (!file.name.toLowerCase().endsWith(".json")) {
+      addNotification("error", "กรุณาเลือกไฟล์ .json");
+      return;
+    }
+
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as unknown;
+      const importedTransactions = readImportedTransactions(parsed);
+
+      if (!importedTransactions) {
+        addNotification("error", "ไฟล์นี้ไม่ใช่รายการ transactions ที่ถูกต้อง");
+        return;
+      }
+
+      setPendingImport(importedTransactions);
+    } catch {
+      addNotification("error", "อ่านไฟล์ JSON ไม่สำเร็จ");
+    }
+  };
+
+  const confirmResetTransactions = async () => {
+    setIsResetting(true);
+    try {
+      await api.replaceTransactions([]);
+      setTransactions([]);
+      addNotification("success", "ลบรายการทั้งหมดสำเร็จ");
+    } catch {
+      addNotification("error", "ไม่สามารถรีเซ็ตรายการได้");
+    } finally {
+      setIsResetting(false);
+    }
+  };
+
+  const confirmImportTransactions = async () => {
+    if (!pendingImport) return;
+
+    setIsImporting(true);
+    try {
+      const importedTransactions = await api.replaceTransactions(pendingImport);
+      setTransactions(importedTransactions);
+      setPendingImport(null);
+      addNotification("success", `นำเข้ารายการ ${importedTransactions.length.toLocaleString("th-TH")} รายการสำเร็จ`);
+    } catch {
+      addNotification("error", "นำเข้ารายการไม่สำเร็จ");
+    } finally {
+      setIsImporting(false);
+    }
+  };
+
   // Apply type filter
   const byType = filter === "all" ? transactions : transactions.filter((t) => t.type === filter);
 
@@ -112,6 +216,18 @@ export default function DashboardPage() {
 
   return (
     <div className="min-h-screen">
+      {/* Backdrop blur loading overlay during import */}
+      {(isImporting || isResetting) && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/20 backdrop-blur-md animate-fade-in">
+          <div className="text-center bg-(--card-bg) border border-(--card-border) p-8 rounded-2xl shadow-2xl max-w-xs mx-4">
+            <div className="text-5xl mb-4 animate-bounce">💸</div>
+            <h3 className="text-lg font-bold text-(--text-heading) mb-1">
+              {isResetting ? "กำลังรีเซ็ต..." : "กำลังนำเข้าข้อมูล..."}
+            </h3>
+            <p className="text-(--text-muted) text-sm">ระบบกำลังบันทึกข้อมูลและอัปเดตไปยัง GitHub</p>
+          </div>
+        </div>
+      )}
       {/* Header */}
       <header className="sticky top-0 z-30 backdrop-blur-xl bg-(--header-bg) border-b border-(--card-border)">
         <div className="max-w-5xl mx-auto px-5 py-4 flex items-center justify-between">
@@ -144,8 +260,40 @@ export default function DashboardPage() {
         {/* Summary — always uses all transactions, unaffected by date filter */}
         <SummaryCards transactions={transactions} />
 
-        {/* Actions bar (Export & Add) */}
-        <div className="flex flex-col sm:flex-row-reverse sm:items-center justify-between gap-4">
+        {/* Actions bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3 w-full sm:w-auto">
+            <input
+              ref={importInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={handleUploadFile}
+            />
+            <button
+              onClick={() => importInputRef.current?.click()}
+              disabled={isImporting}
+              className="flex-1 sm:flex-none flex items-center justify-center gap-2 text-sm font-semibold py-2.5 px-4 rounded-xl border border-sky-400/40 bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 shadow-lg shadow-sky-500/5 hover:shadow-sky-500/10 transition-all duration-200 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" x2="12" y1="3" y2="15" />
+              </svg>
+              <span>นำเข้า JSON</span>
+            </button>
+            <button
+              onClick={handleDownloadTransactions}
+              className="flex-1 sm:flex-none flex items-center justify-center gap-2 text-sm font-semibold py-2.5 px-4 rounded-xl border border-amber-400/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 shadow-lg shadow-amber-500/5 hover:shadow-amber-500/10 transition-all duration-200 cursor-pointer"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" x2="12" y1="15" y2="3" />
+              </svg>
+              <span>ดาวน์โหลด JSON</span>
+            </button>
+          </div>
           <div className="flex items-center gap-3 w-full sm:w-auto">
             <button onClick={() => setShowExportModal(true)}
               className="flex-1 sm:flex-none btn-ghost flex items-center justify-center gap-2 text-sm py-3 px-4 border-emerald-500/20 text-emerald-400 hover:bg-emerald-500/10 hover:border-emerald-500/30 whitespace-nowrap">
@@ -155,9 +303,6 @@ export default function DashboardPage() {
               className="flex-1 sm:flex-none btn-primary flex items-center justify-center gap-2 text-sm py-3 px-4 shadow-lg shadow-violet-500/20">
               <span className="text-lg">＋</span> เพิ่มรายการ
             </button>
-          </div>
-          <div className="hidden sm:block">
-            {/* Space holder for desktop alignment if needed, or we can just let it flex */}
           </div>
         </div>
 
@@ -172,6 +317,8 @@ export default function DashboardPage() {
           dateTo={dateTo}
           onDateFromChange={setDateFrom}
           onDateToChange={setDateTo}
+          onResetClick={() => setShowResetConfirm(true)}
+          resetDisabled={transactions.length === 0 || isResetting || isImporting}
         />
       </main>
 
@@ -196,6 +343,28 @@ export default function DashboardPage() {
         title="ยืนยันการออกจากระบบ"
         message="คุณแน่ใจหรือไม่ว่าต้องการออกจากระบบ?"
         confirmText="ยืนยันออกจากระบบ"
+      />
+
+      <ConfirmDialog
+        open={showResetConfirm}
+        onClose={() => {
+          if (!isResetting) setShowResetConfirm(false);
+        }}
+        onConfirm={confirmResetTransactions}
+        title="ยืนยันการรีเซ็ต"
+        message={`คุณแน่ใจหรือไม่ว่าต้องการลบรายการทั้งหมด ${transactions.length.toLocaleString("th-TH")} รายการ? การกระทำนี้ไม่สามารถย้อนกลับได้`}
+        confirmText={isResetting ? "กำลังรีเซ็ต..." : "ยืนยันรีเซ็ต"}
+      />
+
+      <ConfirmDialog
+        open={pendingImport !== null}
+        onClose={() => {
+          if (!isImporting) setPendingImport(null);
+        }}
+        onConfirm={confirmImportTransactions}
+        title="ยืนยันการนำเข้ารายการ"
+        message={`ไฟล์นี้มี ${pendingImport?.length.toLocaleString("th-TH") || 0} รายการ ระบบจะแทนที่รายการเดิมทั้งหมด และการกระทำนี้ไม่สามารถย้อนกลับได้`}
+        confirmText={isImporting ? "กำลังนำเข้า..." : "แทนที่รายการ"}
       />
 
       {/* Export Report Modal */}

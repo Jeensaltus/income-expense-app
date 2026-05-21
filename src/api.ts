@@ -38,6 +38,36 @@ export const api = {
     });
   },
 
+  async replaceTransactions(transactions: Transaction[]): Promise<Transaction[]> {
+    const isLocalJsonServer = /^https?:\/\/(?:localhost|127\.0\.0\.1):3000\b/.test(API_URL);
+
+    if (isLocalJsonServer && import.meta.env.DEV) {
+      const res = await fetch("/local-api/transactions", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ transactions }),
+      });
+
+      if (!res.ok) {
+        throw new Error("Failed to import transactions.");
+      }
+
+      return res.json();
+    }
+
+    const res = await fetch(`${API_URL}/transactions`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ transactions }),
+    });
+
+    if (!res.ok) {
+      throw new Error("Failed to import transactions.");
+    }
+
+    return res.json();
+  },
+
   async addTransaction(tx: Omit<Transaction, "id">): Promise<Transaction> {
     const res = await fetch(`${API_URL}/transactions`, {
       method: "POST",
