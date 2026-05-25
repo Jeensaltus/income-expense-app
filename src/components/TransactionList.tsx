@@ -16,6 +16,7 @@ interface Props {
   onDateToChange: (v: string) => void;
   onResetClick?: () => void;
   resetDisabled?: boolean;
+  currentUserId?: string;
 }
 
 export default function TransactionList({
@@ -30,6 +31,7 @@ export default function TransactionList({
   onDateToChange,
   onResetClick,
   resetDisabled = false,
+  currentUserId,
 }: Props) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -324,9 +326,10 @@ export default function TransactionList({
                   <p className="text-xs text-(--text-muted) mt-0.5">{formatDate(tx.date)}</p>
                 </div>
                 <button
-                  onClick={() => onDelete(tx.id)}
-                  className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-rose-500/10 hover:bg-rose-500 text-rose-400 hover:text-white flex items-center justify-center transition-all shrink-0 ml-1 sm:ml-2"
+                  onClick={() => (!currentUserId || currentUserId === tx.userId) ? onDelete(tx.id) : undefined}
+                  className={`w-7 h-7 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-rose-500/10 hover:bg-rose-500 text-rose-400 hover:text-white flex items-center justify-center transition-all shrink-0 ml-1 sm:ml-2 ${(!currentUserId || currentUserId === tx.userId) ? "" : "invisible"}`}
                   title="ลบรายการ"
+                  disabled={!(!currentUserId || currentUserId === tx.userId)}
                 >
                   <span className="text-sm sm:text-lg">✕</span>
                 </button>

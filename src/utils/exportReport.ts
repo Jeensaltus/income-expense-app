@@ -80,6 +80,12 @@ const normalizePageSetup = (pageSetup: Partial<ExcelJS.PageSetup>) => {
   delete pageSetupModel.usePrinterDefaults;
   delete pageSetupModel.copies;
 
+  // Fit print/save layout to a single page.
+  delete safePageSetup.scale;
+  safePageSetup.fitToPage = true;
+  safePageSetup.fitToWidth = 1;
+  safePageSetup.fitToHeight = 1;
+
   return safePageSetup;
 };
 
@@ -362,6 +368,18 @@ const fillMonthlyReportSheet = (ws: ExcelJS.Worksheet, params: {
     if (sourceCell.numFmt) targetCell.numFmt = sourceCell.numFmt;
   });
 
+  for (let row = 39; row <= 41; row++) {
+    for (let col = 1; col <= 10; col++) {
+      const cell = ws.getCell(row, col);
+      const value = cell.value;
+      const isNumericCell = typeof value === 'number'
+        || (typeof value === 'object' && value !== null && ('formula' in value || 'sharedFormula' in value));
+      if (isNumericCell) {
+        cell.font = { ...(cell.font ?? {}), size: 9 };
+      }
+    }
+  }
+
   const originalNameCell = ws.getCell('F47');
   const originalNameValue = originalNameCell.value;
   const originalNameStyle = originalNameCell.style;
@@ -386,14 +404,28 @@ const fillMonthlyReportSheet = (ws: ExcelJS.Worksheet, params: {
   } else {
     pageCell.value = null;
   }
+
+  // ปรับความสูงแถว (Row Height) ให้เป็น 21px (15.75 points) ทุกแถวยกเว้นแถวที่ 4 และ 44
+  // Keep only the header/signature rows taller; all other monthly rows stay compact.
+  const rowCount = ws.rowCount;
+  for (let r = 1; r <= rowCount; r++) {
+    const row = ws.getRow(r);
+    if (r === 4) {
+      row.height = 4.5; // 4.5 points = 6 pixels
+    } else if (r === 44) {
+      row.height = 8.25; // 8.25 points = 11 pixels
+    } else {
+      row.height = [1, 43, 47].includes(r) ? 18 : 15.75;
+    }
+  }
 };
 
 // ===========================================================
 // แบบที่ 1: รายงานรายเดือน (Monthly Report)
 // ===========================================================
 export const generateMonthlyReport = async ({ transactions, targetDate }: { transactions: Transaction[], targetDate: Date }) => {
-  const response = await fetch('/test.xlsx');
-  if (!response.ok) throw new Error("Template file not found: /test.xlsx");
+  const response = await fetch('/test4.xlsx');
+  if (!response.ok) throw new Error("Template file not found: /test4.xlsx");
   const templateBuffer = await response.arrayBuffer();
 
   const templateWb = new ExcelJS.Workbook();
@@ -504,7 +536,7 @@ export const generateMonthlyReport = async ({ transactions, targetDate }: { tran
 // ===========================================================
 export const generateRangeReport = async ({ transactions, targetDate, rangeMonths }: { transactions: Transaction[], targetDate: Date, rangeMonths: number }) => {
   try {
-  const templateBuffer = await fetchXlsxTemplate(['/sheet3.xlsx', '/sheet2.xlsx', '/sheet1.xlsx']);
+  const templateBuffer = await fetchXlsxTemplate(['/sheet4.xlsx']);
 
   const templateWb = new ExcelJS.Workbook();
   await templateWb.xlsx.load(templateBuffer);
@@ -751,7 +783,6 @@ export const generateRangeReport = async ({ transactions, targetDate, rangeMonth
   forceFontColor(ws, 1, totalIncRow + 6, 1, 10, 'FF000000');
 
   // ถ้าช่วงเดือนเกิน 3 เดือน ให้ปรับ font size ในช่องตารางเล็ก (row 8 ถึงก่อน sumRow) เป็น 8
-  // และปรับ row height ของ row 8–11 ให้เท่ากับ row อื่น (19.8)
   if (rangeMonths > 3) {
     for (let r = 8; r < sumRow; r++) {
       for (let c = 1; c <= 10; c++) {
@@ -759,8 +790,14 @@ export const generateRangeReport = async ({ transactions, targetDate, rangeMonth
         cell.font = { ...(cell.font ?? {}), size: 8 };
       }
     }
-    for (let r = 8; r <= 11; r++) {
-      ws.getRow(r).height = 19.8;
+  }
+
+  // ปรับความสูงแถวเป็น 21px (15.75 points) ทุกแถวยกเว้นแถวที่ 5, sumRow+3 (21), sumRow+5 (23)
+  // Keep special range report rows from the template; set regular rows to 26px.
+  const rangeRowCount = ws.rowCount;
+  for (let r = 1; r <= rangeRowCount; r++) {
+    if (r !== 5 && r !== (sumRow + 3) && r !== (sumRow + 5)) {
+      ws.getRow(r).height = 19.5;
     }
   }
 

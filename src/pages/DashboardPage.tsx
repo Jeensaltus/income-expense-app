@@ -319,6 +319,7 @@ export default function DashboardPage() {
           onDateToChange={setDateTo}
           onResetClick={() => setShowResetConfirm(true)}
           resetDisabled={transactions.length === 0 || isResetting || isImporting}
+          currentUserId={user?.id}
         />
       </main>
 
