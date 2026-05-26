@@ -245,7 +245,7 @@ const fillMonthlyReportSheet = (ws: ExcelJS.Worksheet, params: {
   }
 
   if (pageIndex === 0) {
-    ws.getCell(7, 3).value = `ยอดยกมา ${prevShortMonthTh}. ${prevShortYear}`;
+    ws.getCell(7, 3).value = `ยอดยกมา ${prevShortMonthTh} ${prevShortYear}`;
     // ใส่ยอดคงเหลือจากเดือนก่อน (carryForward)
     ws.getCell(7, 4).value = carryForward !== 0 ? Math.floor(Math.abs(carryForward)) : null;
     const sCf = Math.round((Math.abs(carryForward) - Math.floor(Math.abs(carryForward))) * 100);
